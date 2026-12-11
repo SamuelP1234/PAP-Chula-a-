@@ -1,0 +1,40 @@
+# Infra local reprodutível (INF-002). Requer Docker Desktop.
+# A imagem oficial PostGIS não publica manifest arm64 (verificado 11/12/2026);
+# em Apple Silicon corre emulada. Mailpit tem arm64 nativo.
+name: chula-infra
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
+    container_name: chula-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chula
+      POSTGRES_PASSWORD: chula
+      POSTGRES_DB: chula
+    ports:
+      - "55432:5432"
+    volumes:
+      - chula-pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chula -d chula"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    container_name: chula-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+volumes:
+  chula-pgdata:

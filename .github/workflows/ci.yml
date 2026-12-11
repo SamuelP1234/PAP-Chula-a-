@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: chula
+          POSTGRES_PASSWORD: chula
+          POSTGRES_DB: chula
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U chula -d chula"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://chula:chula@localhost:55432/chula?schema=public
+      JWT_ACCESS_SECRET: ci-only-secret-with-more-than-32-characters
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ativar pnpm (versão do packageManager)
+        run: corepack enable
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+      - name: Compilar pacotes partilhados
+        run: pnpm build:packages
+      - name: Gerar Prisma Client e aplicar migrações
+        working-directory: apps/backend
+        run: |
+          pnpm exec prisma generate
+          pnpm exec prisma migrate deploy
+      - name: Typecheck (pacotes + apps)
+        run: pnpm typecheck
+      - name: Testes unitários
+        run: pnpm test
+      - name: Build do backend
+        run: pnpm --filter @chula/backend build
+      - name: Testes e2e do backend (BD real)
+        run: pnpm --filter @chula/backend test:e2e
+      - name: Build do admin
+        run: pnpm --filter @chula/admin build

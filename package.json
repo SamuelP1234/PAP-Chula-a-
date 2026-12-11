@@ -1,0 +1,33 @@
+{
+  "name": "chula-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chula Aí — PAP EPVC 2026/2027. Monorepo (Expo, NestJS, React+Vite, PostgreSQL/PostGIS).",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --workspace-concurrency=1 --if-present build",
+    "build:packages": "pnpm --filter './packages/**' build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "dev": "pnpm --filter @chula/backend dev",
+    "dev:admin": "pnpm --filter @chula/admin dev",
+    "dev:mobile": "pnpm --filter @chula/mobile start",
+    "db:up": "docker compose -f infra/docker-compose.yml up -d",
+    "db:down": "docker compose -f infra/docker-compose.yml down",
+    "db:migrate": "pnpm --filter @chula/backend prisma:migrate",
+    "db:deploy": "pnpm --filter @chula/backend prisma:deploy",
+    "db:seed": "pnpm --filter @chula/backend prisma:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

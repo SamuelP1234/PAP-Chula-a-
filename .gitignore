@@ -1,0 +1,37 @@
+# Dependências
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Expo
+.expo/
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/web-build/
+**/ios/Pods/
+**/ios/build/
+
+# Ambiente e segredos — nunca versionar
+.env
+.env.*
+!.env.example
+
+# Sistema/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Base de dados local
+infra/volumes/
+*.log
+
+# Backups e uploads locais (nunca versionar dados)
+backups/
+uploads/
+apps/backend/uploads/
