@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,6 +12,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { radius, spacing } from '@chula/design-tokens';
+import { passwordStrength } from '@chula/shared-validation';
+import { useI18n } from '../providers/i18n';
 import { useAppTheme } from '../providers/theme';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -60,7 +62,8 @@ export function Button({
         {
           backgroundColor,
           borderColor,
-          opacity: isDisabled ? 0.55 : pressed ? 0.85 : 1,
+          opacity: isDisabled ? 0.55 : pressed ? 0.9 : 1,
+          transform: [{ scale: pressed && !isDisabled ? 0.98 : 1 }],
         },
       ]}
     >
@@ -105,14 +108,21 @@ export function TextField({
   testID,
 }: TextFieldProps): React.JSX.Element {
   const { colors } = useAppTheme();
+  const { t } = useI18n();
+  const [visible, setVisible] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const showToggle = secureTextEntry === true;
   return (
     <View style={styles.field}>
       <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
-      <TextInput
-        testID={testID}
-        value={value}
-        onChangeText={onChangeText}
-        secureTextEntry={secureTextEntry}
+      <View style={showToggle ? styles.inputRow : undefined}>
+        <TextInput
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          testID={testID}
+          value={value}
+          onChangeText={onChangeText}
+          secureTextEntry={secureTextEntry && !visible}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         autoComplete={autoComplete}
@@ -120,20 +130,65 @@ export function TextField({
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         editable={editable}
-        style={[
-          styles.input,
-          {
-            color: colors.text,
-            backgroundColor: colors.surface,
-            borderColor: error ? colors.danger : colors.border,
-          },
-        ]}
-      />
+          style={[
+            styles.input,
+            showToggle ? styles.inputFlex : undefined,
+            {
+              color: colors.text,
+              backgroundColor: colors.surface,
+              borderColor: error ? colors.danger : focused ? colors.primary : colors.border,
+            },
+          ]}
+        />
+        {showToggle ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={visible ? t('hidePassword') : t('showPassword')}
+            testID={testID ? `${testID}-toggle` : undefined}
+            onPress={() => setVisible((current) => !current)}
+            style={[styles.toggleButton, { borderColor: colors.border, backgroundColor: colors.surface }]}
+          >
+            <Text style={[styles.toggleText, { color: colors.primary }]}>
+              {visible ? t('hidePassword') : t('showPassword')}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       {error ? (
         <Text style={[styles.helper, { color: colors.danger }]}>{error}</Text>
       ) : hint ? (
         <Text style={[styles.helper, { color: colors.textMuted }]}>{hint}</Text>
       ) : null}
+    </View>
+  );
+}
+
+/** Indicador visual de força (0 fraca … 3 forte), alimentado por passwordStrength(). */
+export function PasswordStrength({
+  password,
+  labels,
+}: {
+  password: string;
+  labels: [string, string, string, string];
+}): React.JSX.Element {
+  const { colors } = useAppTheme();
+  const score = passwordStrength(password);
+  const activeColor =
+    score === 0 ? colors.danger : score === 1 ? colors.warning : colors.success;
+  return (
+    <View style={styles.strengthWrap} accessible accessibilityLabel={`${labels[score]}`}>
+      <View style={styles.strengthBars}>
+        {[0, 1, 2, 3].map((index) => (
+          <View
+            key={index}
+            style={[
+              styles.strengthBar,
+              { backgroundColor: index <= score ? activeColor : colors.border },
+            ]}
+          />
+        ))}
+      </View>
+      <Text style={[styles.strengthLabel, { color: colors.textMuted }]}>{labels[score]}</Text>
     </View>
   );
 }
@@ -219,6 +274,20 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   helper: { fontSize: 13, lineHeight: 18 },
+  inputRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'stretch' },
+  inputFlex: { flex: 1 },
+  toggleButton: {
+    minHeight: 50,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+  },
+  toggleText: { fontSize: 13, fontWeight: '700' },
+  strengthWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  strengthBars: { flexDirection: 'row', gap: 4, flex: 1 },
+  strengthBar: { height: 6, flex: 1, borderRadius: radius.pill },
+  strengthLabel: { fontSize: 13, fontWeight: '600' },
   banner: {
     borderWidth: 1,
     borderRadius: radius.md,
@@ -232,6 +301,11 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.sm,
     marginBottom: spacing.md,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   sectionTitle: { fontSize: 18, fontWeight: '700', marginBottom: spacing.sm },
   muted: { fontSize: 14, lineHeight: 21 },

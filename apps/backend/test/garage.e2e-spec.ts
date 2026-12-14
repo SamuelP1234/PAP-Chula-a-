@@ -350,8 +350,14 @@ describe('API e2e — garagem (S2)', () => {
   });
 
   it('gere despesas com totais por período e categoria', async () => {
+    const freshVehicle = await api()
+      .post('/api/v1/vehicles')
+      .set(authed(tokenA))
+      .send(vehiclePayload({ plate: 'AA-77-TT', model: 'Despesas' }))
+      .expect(201);
+    const expensesVehicleId = (freshVehicle.body as Vehicle).id;
     const fuel = await api()
-      .post(`/api/v1/vehicles/${vehicleAId}/expenses`)
+      .post(`/api/v1/vehicles/${expensesVehicleId}/expenses`)
       .set(authed(tokenA))
       .send({
         category: 'fuel',
@@ -361,13 +367,13 @@ describe('API e2e — garagem (S2)', () => {
       })
       .expect(201);
     const tolls = await api()
-      .post(`/api/v1/vehicles/${vehicleAId}/expenses`)
+      .post(`/api/v1/vehicles/${expensesVehicleId}/expenses`)
       .set(authed(tokenA))
       .send({ category: 'tolls', amountCents: 1500, occurredAt: daysFromNow(-4) })
       .expect(201);
 
     const list = await api()
-      .get(`/api/v1/vehicles/${vehicleAId}/expenses`)
+      .get(`/api/v1/vehicles/${expensesVehicleId}/expenses`)
       .set(authed(tokenA))
       .expect(200);
     const body = list.body as ExpenseListResponse;
@@ -376,7 +382,7 @@ describe('API e2e — garagem (S2)', () => {
     expect(body.totals.byCategory).toMatchObject({ fuel: 7000, tolls: 1500 });
 
     const filtered = await api()
-      .get(`/api/v1/vehicles/${vehicleAId}/expenses?category=tolls`)
+      .get(`/api/v1/vehicles/${expensesVehicleId}/expenses?category=tolls`)
       .set(authed(tokenA))
       .expect(200);
     expect((filtered.body as ExpenseListResponse).data).toHaveLength(1);
@@ -387,7 +393,7 @@ describe('API e2e — garagem (S2)', () => {
       .send({ amountCents: 2000 })
       .expect(200);
     const updated = await api()
-      .get(`/api/v1/vehicles/${vehicleAId}/expenses`)
+      .get(`/api/v1/vehicles/${expensesVehicleId}/expenses`)
       .set(authed(tokenA))
       .expect(200);
     expect((updated.body as ExpenseListResponse).totals.totalCents).toBe(9000);
@@ -397,15 +403,84 @@ describe('API e2e — garagem (S2)', () => {
       .set(authed(tokenA))
       .expect(204);
     const after = await api()
-      .get(`/api/v1/vehicles/${vehicleAId}/expenses`)
+      .get(`/api/v1/vehicles/${expensesVehicleId}/expenses`)
       .set(authed(tokenA))
       .expect(200);
     expect((after.body as ExpenseListResponse).totals.totalCents).toBe(2000);
 
     await api()
-      .get(`/api/v1/vehicles/${vehicleAId}/expenses`)
+      .get(`/api/v1/vehicles/${expensesVehicleId}/expenses`)
       .set(authed(tokenB))
       .expect(404);
+  });
+
+  it('abastecimento cria despesa automática 1:1, propaga correções e elimina em conjunto', async () => {
+    const fresh = await api()
+      .post('/api/v1/vehicles')
+      .set(authed(tokenA))
+      .send(vehiclePayload({ plate: 'AA-88-TT', model: 'Ligação' }))
+      .expect(201);
+    const linkedVehicleId = (fresh.body as Vehicle).id;
+
+    const refuelling = await addRefuelling(tokenA, linkedVehicleId, {
+      occurredAt: daysFromNow(-3),
+      stationText: 'Posto Ligação',
+      fuelType: 'diesel',
+      totalCents: 7200,
+      pricePerLitreEur: 1.8,
+      odometerKm: 31_000,
+      isFullTank: true,
+      sourceOfPrice: 'declared',
+    });
+    expect(refuelling.litres).toBe(40);
+
+    const afterCreate = (await api()
+      .get(`/api/v1/vehicles/${linkedVehicleId}/expenses`)
+      .set(authed(tokenA))
+      .expect(200)).body as ExpenseListResponse;
+    expect(afterCreate.data).toHaveLength(1);
+    expect(afterCreate.data[0]).toMatchObject({
+      category: 'fuel',
+      amountCents: 7200,
+      refuellingId: refuelling.id,
+    });
+    const autoExpenseId = afterCreate.data[0]!.id;
+
+    // Flexível: litros + preço => total calculado.
+    const byLitres = await addRefuelling(tokenA, linkedVehicleId, {
+      occurredAt: daysFromNow(-1),
+      fuelType: 'diesel',
+      pricePerLitreEur: 1.8,
+      litres: 25,
+      odometerKm: 31_400,
+      isFullTank: false,
+      sourceOfPrice: 'declared',
+    });
+    expect(byLitres.totalCents).toBe(4500);
+
+    // Despesa automática não se edita/elimina diretamente.
+    await api().patch(`/api/v1/expenses/${autoExpenseId}`).set(authed(tokenA)).send({ amountCents: 1 }).expect(409);
+    await api().delete(`/api/v1/expenses/${autoExpenseId}`).set(authed(tokenA)).expect(409);
+
+    // Correção do abastecimento propaga para a despesa.
+    await api()
+      .patch(`/api/v1/refuellings/${refuelling.id}`)
+      .set(authed(tokenA))
+      .send({ reason: 'Talão relido: valor correto', totalCents: 8000 })
+      .expect(200);
+    const afterCorrection = (await api()
+      .get(`/api/v1/vehicles/${linkedVehicleId}/expenses`)
+      .set(authed(tokenA))
+      .expect(200)).body as ExpenseListResponse;
+    expect(afterCorrection.data.find((item) => item.id === autoExpenseId)?.amountCents).toBe(8000);
+
+    // Eliminar o abastecimento elimina a despesa associada.
+    await api().delete(`/api/v1/refuellings/${refuelling.id}`).set(authed(tokenA)).expect(204);
+    const afterDelete = (await api()
+      .get(`/api/v1/vehicles/${linkedVehicleId}/expenses`)
+      .set(authed(tokenA))
+      .expect(200)).body as ExpenseListResponse;
+    expect(afterDelete.data.map((item) => item.refuellingId)).toEqual([byLitres.id]);
   });
 
   it('regista manutenção e documentos com estados de validade', async () => {

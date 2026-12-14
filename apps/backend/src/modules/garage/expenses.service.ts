@@ -72,7 +72,8 @@ export class ExpensesService {
   }
 
   async update(userId: string, expenseId: string, input: ExpenseUpdateInput) {
-    await this.requireOwned(userId, expenseId);
+    const owned = await this.requireOwned(userId, expenseId);
+    this.assertNotLinked(owned.refuellingId);
     const updated = await this.prisma.expense.update({
       where: { id: expenseId },
       data: {
@@ -87,17 +88,30 @@ export class ExpensesService {
   }
 
   async remove(userId: string, expenseId: string): Promise<void> {
-    await this.requireOwned(userId, expenseId);
+    const owned = await this.requireOwned(userId, expenseId);
+    this.assertNotLinked(owned.refuellingId);
     await this.prisma.expense.delete({ where: { id: expenseId } });
   }
 
-  private async requireOwned(userId: string, expenseId: string): Promise<void> {
+  private async requireOwned(userId: string, expenseId: string) {
     const expense = await this.prisma.expense.findFirst({
       where: { id: expenseId, vehicle: { ownerId: userId } },
-      select: { id: true },
+      select: { id: true, refuellingId: true },
     });
     if (!expense) {
       throw new ApiException('EXPENSE_NOT_FOUND', HttpStatus.NOT_FOUND, 'Despesa não encontrada.');
+    }
+    return expense;
+  }
+
+  /** Despesa automática de abastecimento edita-se no abastecimento, não aqui. */
+  private assertNotLinked(refuellingId: string | null): void {
+    if (refuellingId !== null) {
+      throw new ApiException(
+        'LINKED_TO_REFUELLING',
+        HttpStatus.CONFLICT,
+        'Esta despesa vem de um abastecimento: edite ou elimine o abastecimento para a manter consistente.',
+      );
     }
   }
 }

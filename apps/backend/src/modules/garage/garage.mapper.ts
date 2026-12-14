@@ -14,6 +14,7 @@ export function toExpense(expense: PrismaExpense): Expense {
   return {
     id: expense.id,
     vehicleId: expense.vehicleId,
+    refuellingId: expense.refuellingId,
     category: expense.category,
     amountCents: expense.amountCents,
     occurredAt: expense.occurredAt.toISOString(),

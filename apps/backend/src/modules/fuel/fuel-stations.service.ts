@@ -31,6 +31,7 @@ export class FuelStationsService {
     if (query.q) {
       where.OR = [
         { name: { contains: query.q, mode: 'insensitive' } },
+        { brand: { contains: query.q, mode: 'insensitive' } },
         { municipality: { contains: query.q, mode: 'insensitive' } },
         { district: { contains: query.q, mode: 'insensitive' } },
         { address: { contains: query.q, mode: 'insensitive' } },

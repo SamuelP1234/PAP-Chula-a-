@@ -293,14 +293,21 @@ export class AuthService {
     ttlMs: number,
   ): Promise<string> {
     const raw = generateOpaqueToken();
-    await this.prisma.emailToken.create({
-      data: {
-        userId,
-        kind,
-        tokenHash: hashToken(raw),
-        expiresAt: new Date(Date.now() + ttlMs),
-      },
-    });
+    // Só o token mais recente de cada tipo fica válido (Agente 2/segurança).
+    await this.prisma.$transaction([
+      this.prisma.emailToken.updateMany({
+        where: { userId, kind, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.emailToken.create({
+        data: {
+          userId,
+          kind,
+          tokenHash: hashToken(raw),
+          expiresAt: new Date(Date.now() + ttlMs),
+        },
+      }),
+    ]);
     return raw;
   }
 

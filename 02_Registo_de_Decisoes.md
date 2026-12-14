@@ -252,6 +252,16 @@ Data = data de registo nesta análise (11/12/2026); fontes PM/MS sem data própr
 - **Segurança:** a chave foi partilhada em chat em 14/12/2026; recomenda-se gerar uma chave nova no dashboard ORS e substituí-la no `.env` local (sem a partilhar). A chave atual funciona, mas deve ser tratada como exposta.
 - **Estado:** CONFIRMADO como implementação (directions) + decisão do utilizador (data). **Afeta:** RF-RID-002, RF-FUEL (geocoding), PEND-01.
 
+### DEC-046 — Modernização: password de 8 + comuns, matrícula XX-XX-XX, abastecimento→despesa 1:1
+
+- **Decisão de implementação (14/12/2026, missão de modernização):** política de palavra-passe alinhada pelo brief do utilizador — mínimo **8 caracteres** (máx. 128), sem classes obrigatórias, rejeição de passwords comuns/previsíveis, Argon2id, indicador de força 0–3 e mostrar/ocultar no mobile; token de e-mail anterior é invalidado ao gerar um novo do mesmo tipo. Matrículas normalizadas para **XX-XX-XX** no Zod/servidor e formatadas em direto no formulário. Abastecimentos aceitam **2 de 3 valores** (total/preço/litros) e criam **automaticamente a despesa de combustível 1:1 na mesma transação** (FK única `refuelling_id` + backfill idempotente); correções propagam para a despesa, DELETE do abastecimento remove a despesa, e a despesa ligada não é editável à mão (409). O dashboard conta despesas manuais e abastecimentos em campos separados para nunca duplicar totais (semântica documentada no serviço).
+- **Estado:** CONFIRMADO como implementação (testes unitários + e2e da ligação); substitui o mínimo de 12 da DEC-037 a pedido do utilizador. **Afeta:** RF-AUT-001/009, RF-GAR-001, RF-REF-001/002, RF-CST (base).
+
+### DEC-047 — Mapa de postos, navegação por tabs, dashboard e paleta neutra
+
+- **Decisão de implementação (14/12/2026):** página **Mapa de postos** (`/map`) com MapLibre GL na web — estilo **CARTO Positron** por defeito (o demo do MapLibre só cobre lon 11–12°E e o OpenFreeMap bloqueia CORS em localhost; verificado no browser), worker publicado em `public/` com `setWorkerUrl` (o Metro dev/export não o resolve sozinho), marcadores com preço/frescura, popup, enquadramento de resultados, ponto do utilizador, “pesquisar nesta área” e registo de abastecimento pré-preenchido a partir do posto. No nativo mantém-se stub honesto até haver dev build (DEC-035). Navegação: **barra inferior** (Início/Boleias/Mapa/Despesas/Garagem) montada no layout sem mudar rotas; página dedicada de Despesas com comparação entre meses; home como dashboard (saudação, mês, veículo principal, último abastecimento, próximas boleias, notificações, atalhos) mantendo perfil/definições/sessões. Paleta: **cinzentos slate + azul claro `#2563EB`** (escuro `#60A5FA`) nos tokens, admin e `app.json`.
+- **Estado:** CONFIRMADO como implementação (verificado visualmente no browser: tiles+labels+atribuição, 0 erros de consola na exportação). **Afeta:** RF-FUEL-001…005, RF-GEN-001/002, UX.
+
 ---
 
 ## Propostas registadas (não aprovadas)

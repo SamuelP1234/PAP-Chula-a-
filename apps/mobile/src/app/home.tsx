@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type {
+  AppNotification,
   AuthUser,
   DashboardRecommendation,
   DashboardSummary,
   RecommendationKind,
+  Ride,
   Theme,
+  Vehicle,
 } from '@chula/shared-types';
+import { isCommonPassword, passwordSchema } from '@chula/shared-validation';
 import { spacing } from '@chula/design-tokens';
 import { Screen } from '../components/Screen';
 import {
@@ -16,12 +20,13 @@ import {
   Button,
   Card,
   MutedText,
+  PasswordStrength,
   SectionTitle,
   StatusChip,
   TextField,
 } from '../components/ui';
 import { useAuth } from '../providers/auth';
-import { formatEur } from '../lib/garage';
+import { formatDate, formatEur } from '../lib/garage';
 import { useI18n, type TranslationKey } from '../providers/i18n';
 import { useAppTheme } from '../providers/theme';
 
@@ -48,6 +53,10 @@ export default function HomeScreen(): React.JSX.Element {
   const [name, setName] = useState(user?.profile.displayName ?? '');
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
@@ -65,6 +74,30 @@ export default function HomeScreen(): React.JSX.Element {
   const recommendations = useQuery({
     queryKey: ['dashboard-recommendations'],
     queryFn: () => authedFetch<DashboardRecommendation[]>('/dashboard/recommendations'),
+    enabled: status === 'authenticated',
+  });
+  const vehiclesHome = useQuery({
+    queryKey: ['vehicles'],
+    queryFn: () => authedFetch<Vehicle[]>('/vehicles'),
+    enabled: status === 'authenticated',
+  });
+  const mainVehicle = (vehiclesHome.data ?? []).find((vehicle) => vehicle.isMain) ?? vehiclesHome.data?.[0];
+  const lastRefuellingQuery = useQuery({
+    queryKey: ['refuellings', mainVehicle?.id],
+    queryFn: () =>
+      authedFetch<Array<{ id: string; occurredAt: string; litres: number; totalCents: number }>>(
+        `/vehicles/${mainVehicle?.id}/refuellings?limit=1`,
+      ),
+    enabled: status === 'authenticated' && mainVehicle !== undefined,
+  });
+  const myRidesQuery = useQuery({
+    queryKey: ['rides-mine'],
+    queryFn: () => authedFetch<{ driving: Ride[]; riding: Ride[] }>('/rides/mine'),
+    enabled: status === 'authenticated',
+  });
+  const notificationsQuery = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => authedFetch<AppNotification[]>('/notifications?limit=30'),
     enabled: status === 'authenticated',
   });
 
@@ -145,6 +178,39 @@ export default function HomeScreen(): React.JSX.Element {
     }
   };
 
+  const changePassword = async (): Promise<void> => {
+    setFeedback(null);
+    if (!passwordSchema.safeParse(newPassword).success) {
+      setFeedback({
+        kind: 'error',
+        text: isCommonPassword(newPassword) ? t('passwordTooCommon') : t('validationPassword'),
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setFeedback({ kind: 'error', text: t('passwordMismatch') });
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await authedFetch<void>('/users/me/password', {
+        method: 'PATCH',
+        body: { currentPassword, newPassword },
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setFeedback({ kind: 'success', text: t('passwordChanged') });
+    } catch (caught) {
+      setFeedback({
+        kind: 'error',
+        text: caught instanceof Error ? caught.message : t('unexpectedError'),
+      });
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
   const deleteAccount = async (): Promise<void> => {
     setDeleting(true);
     setFeedback(null);
@@ -174,7 +240,13 @@ export default function HomeScreen(): React.JSX.Element {
     <Screen>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={[styles.kicker, { color: colors.primary }]}>{t('profile')}</Text>
+          <Text style={[styles.kicker, { color: colors.primary }]}>
+            {new Date().getHours() < 12
+              ? t('greetingMorning')
+              : new Date().getHours() < 19
+                ? t('greetingAfternoon')
+                : t('greetingEvening')}
+          </Text>
           <Text style={[styles.title, { color: colors.text }]}>{user.profile.displayName}</Text>
           <MutedText>{user.email}</MutedText>
         </View>
@@ -198,22 +270,75 @@ export default function HomeScreen(): React.JSX.Element {
         <SectionTitle>{t('dashboard')}</SectionTitle>
         {dashboard.isLoading ? <ActivityIndicator color={colors.primary} /> : null}
         {dashboard.data ? (
+          <>
+            <MutedText>
+              {dashboard.data.month} · {t('monthTotal')}:{' '}
+              {formatEur(dashboard.data.expensesCents + dashboard.data.refuellingCents, locale)}
+            </MutedText>
+            <MutedText>
+              {t('fuelMonthLabel')}: {formatEur(dashboard.data.refuellingCents, locale)}
+            </MutedText>
+          </>
+        ) : null}
+        {mainVehicle ? (
           <MutedText>
-            {dashboard.data.month} · {t('totalSpent')}:{' '}
-            {formatEur(dashboard.data.expensesCents + dashboard.data.refuellingCents, locale)}
+            {t('vehicles')}: {(vehiclesHome.data ?? []).length} · {mainVehicle.brand} {mainVehicle.model}
           </MutedText>
         ) : null}
-        {(recommendations.data ?? []).map((item, index) => (
-          <MutedText key={`${item.kind}-${item.vehicleId}-${index}`}>
-            {t(REC_LABELS[item.kind])}
-            {'details' in item && typeof item.details.daysUntilDue === 'number'
-              ? ` (${item.details.daysUntilDue} d)`
-              : ''}
-            {typeof item.details.latestL100 === 'number'
-              ? ` (${item.details.latestL100} L/100 km)`
-              : ''}
+        {lastRefuellingQuery.data?.[0] ? (
+          <MutedText>
+            {t('lastRefuelling')}: {formatDate(lastRefuellingQuery.data[0].occurredAt, locale)} ·{' '}
+            {lastRefuellingQuery.data[0].litres} L · {formatEur(lastRefuellingQuery.data[0].totalCents, locale)}
           </MutedText>
+        ) : null}
+        {(() => {
+          const upcoming = [
+            ...(myRidesQuery.data?.driving ?? []),
+            ...(myRidesQuery.data?.riding ?? []),
+          ]
+            .filter((ride) => new Date(ride.departsAt).getTime() >= Date.now())
+            .sort((a, b) => a.departsAt.localeCompare(b.departsAt))
+            .slice(0, 2);
+          return upcoming.length > 0 ? (
+            upcoming.map((ride) => (
+              <Pressable key={ride.id} onPress={() => router.push(`/rides/${ride.id}`)}>
+                <MutedText>
+                  {t('nextRides')}: {ride.stops[0]?.label} → {ride.stops.at(-1)?.label} ·{' '}
+                  {formatDate(ride.departsAt, locale)}
+                </MutedText>
+              </Pressable>
+            ))
+          ) : (
+            <MutedText>{t('noNextRides')}</MutedText>
+          );
+        })()}
+        {(notificationsQuery.data ?? []).slice(0, 3).map((item) => (
+          <Pressable key={item.id} onPress={() => router.push('/notifications')}>
+            <MutedText>
+              {item.readAt === null ? '• ' : ''}
+              {item.title}
+            </MutedText>
+          </Pressable>
         ))}
+        {(recommendations.data ?? []).map((item, index) => (
+          <Pressable
+            key={`${item.kind}-${item.vehicleId}-${index}`}
+            onPress={() => router.push('/garage')}
+          >
+            <MutedText>
+              {t(REC_LABELS[item.kind])}
+              {'details' in item && typeof item.details.daysUntilDue === 'number'
+                ? ` (${item.details.daysUntilDue} d)`
+                : ''}
+              {typeof item.details.latestL100 === 'number'
+                ? ` (${item.details.latestL100} L/100 km)`
+                : ''}
+            </MutedText>
+          </Pressable>
+        ))}
+        <SectionTitle>{t('quickActions')}</SectionTitle>
+        <Button title={t('addRefuelling')} variant="secondary" onPress={() => router.push('/garage')} />
+        <Button title={t('createRide')} variant="secondary" onPress={() => router.push('/rides/create')} />
         <Button title={t('openRoadwatch')} variant="secondary" onPress={() => router.push('/roadwatch')} />
         <Button title={t('openNotifications')} variant="secondary" onPress={() => router.push('/notifications')} />
       </Card>
@@ -289,6 +414,48 @@ export default function HomeScreen(): React.JSX.Element {
             <Button title={t('revoke')} variant="ghost" onPress={() => void revoke(session)} />
           </View>
         ))}
+      </Card>
+
+      <Card>
+        <SectionTitle>{t('changePasswordTitle')}</SectionTitle>
+        <TextField
+          label={t('currentPassword')}
+          value={currentPassword}
+          onChangeText={setCurrentPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="current-password"
+          textContentType="password"
+        />
+        <TextField
+          label={t('newPassword')}
+          value={newPassword}
+          onChangeText={setNewPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          hint={t('passwordHint')}
+        />
+        <PasswordStrength
+          password={newPassword}
+          labels={[t('strengthWeak'), t('strengthFair'), t('strengthGood'), t('strengthStrong')]}
+        />
+        <TextField
+          label={`${t('newPassword')} (2×)`}
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+        />
+        <Button
+          title={t('changePasswordTitle')}
+          variant="secondary"
+          onPress={() => void changePassword()}
+          loading={changingPassword}
+        />
       </Card>
 
       <Card>

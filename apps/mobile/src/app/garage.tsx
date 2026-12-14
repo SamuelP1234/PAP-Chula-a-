@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type {
@@ -18,6 +18,7 @@ import type {
 import { DOCUMENT_TYPES, EXPENSE_CATEGORIES, FUEL_TYPES, VEHICLE_TYPES } from '@chula/shared-types';
 import {
   documentSchema,
+  formatPlate,
   expenseSchema,
   maintenanceSchema,
   refuellingSchema,
@@ -32,6 +33,7 @@ import {
   formatDate,
   formatEur,
   parseKm,
+  parseLitres,
   parseMoneyToCents,
   parsePricePerLitre,
   previewLitres,
@@ -106,6 +108,17 @@ export default function GarageScreen(): React.JSX.Element {
   const { status, authedFetch } = useAuth();
   const queryClient = useQueryClient();
 
+  const params = useLocalSearchParams<{
+    stationText?: string;
+    fuelType?: string;
+    fuelStationId?: string;
+    pricePerLitre?: string;
+  }>();
+  const paramFuelType =
+    typeof params.fuelType === 'string' &&
+    (FUEL_TYPES as readonly string[]).includes(params.fuelType)
+      ? (params.fuelType as FuelType)
+      : null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showVehicleForm, setShowVehicleForm] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -123,10 +136,12 @@ export default function GarageScreen(): React.JSX.Element {
   // Formulário de abastecimento
   const [refDate, setRefDate] = useState(todayIsoDate());
   const [refTotal, setRefTotal] = useState('');
-  const [refPrice, setRefPrice] = useState('');
+  const [refPrice, setRefPrice] = useState(typeof params.pricePerLitre === 'string' ? params.pricePerLitre : '');
+  const [refLitres, setRefLitres] = useState('');
   const [refKm, setRefKm] = useState('');
-  const [refStation, setRefStation] = useState('');
-  const [refFuel, setRefFuel] = useState<FuelType>('gasoline_95');
+  const [refStation, setRefStation] = useState(typeof params.stationText === 'string' ? params.stationText : '');
+  const [refFuel, setRefFuel] = useState<FuelType>(paramFuelType ?? 'gasoline_95');
+  const [refStationId] = useState<string | null>(typeof params.fuelStationId === 'string' ? params.fuelStationId : null);
   const [fullTank, setFullTank] = useState(true);
 
   // Formulário de despesa
@@ -155,7 +170,11 @@ export default function GarageScreen(): React.JSX.Element {
 
   const vehicles = vehiclesQuery.data ?? [];
   const selected = useMemo(
-    () => vehicles.find((vehicle) => vehicle.id === selectedId) ?? vehicles[0] ?? null,
+    () =>
+      vehicles.find((vehicle) => vehicle.id === selectedId) ??
+      vehicles.find((vehicle) => vehicle.isMain) ??
+      vehicles[0] ??
+      null,
     [vehicles, selectedId],
   );
   const selectedVehicleId = selected?.id ?? null;
@@ -196,7 +215,7 @@ export default function GarageScreen(): React.JSX.Element {
 
   useEffect(() => {
     if (selectedVehicleId && selectedId !== selectedVehicleId) setSelectedId(selectedVehicleId);
-    if (selected) setRefFuel(selected.fuelType);
+    if (selected && paramFuelType === null) setRefFuel(selected.fuelType);
   }, [selectedVehicleId]);
 
   const fail = (error: unknown): void => {
@@ -227,7 +246,7 @@ export default function GarageScreen(): React.JSX.Element {
         model: model.trim(),
         year: yearValue ?? Number.NaN,
         fuelType: vehicleFuel,
-        plate: plate.trim().toUpperCase(),
+        plate: formatPlate(plate),
         ...(kmValue !== undefined ? { odometerKm: kmValue } : {}),
         ...(declaredValue !== undefined && Number.isFinite(declaredValue)
           ? { consumptionL100Declared: declaredValue }
@@ -264,25 +283,39 @@ export default function GarageScreen(): React.JSX.Element {
     onError: fail,
   });
 
-  const preview = previewLitres(parseMoneyToCents(refTotal), parsePricePerLitre(refPrice));
+  const parsedTotal = parseMoneyToCents(refTotal);
+  const parsedPrice = parsePricePerLitre(refPrice);
+  const parsedLitres = parseLitres(refLitres);
+  const preview = previewLitres(parsedTotal, parsedPrice);
+  const previewTotalCents =
+    parsedTotal === null && parsedPrice !== null && parsedLitres !== null
+      ? Math.round(parsedPrice * parsedLitres * 100)
+      : null;
+  const previewPrice =
+    parsedPrice === null && parsedTotal !== null && parsedLitres !== null
+      ? Math.round((parsedTotal / 100 / parsedLitres) * 1000) / 1000
+      : null;
   const consumption = consumptionQuery.data;
 
   const createRefuelling = useMutation({
     mutationFn: async () => {
       if (!selectedVehicleId) throw new Error(t('requiredFields'));
-      const totalCents = parseMoneyToCents(refTotal);
-      const pricePerLitreEur = parsePricePerLitre(refPrice);
       const odometerKm = parseKm(refKm);
       const occurredAt = dateInputToIso(refDate);
-      if (totalCents === null || pricePerLitreEur === null || odometerKm === null || occurredAt === null) {
+      const providedCount = [parsedTotal, parsedPrice, parsedLitres].filter(
+        (value) => value !== null,
+      ).length;
+      if (odometerKm === null || occurredAt === null || providedCount < 2) {
         throw new Error(t('requiredFields'));
       }
       const candidate = {
         occurredAt,
         ...(refStation.trim() ? { stationText: refStation.trim() } : {}),
+        ...(refStationId ? { fuelStationId: refStationId } : {}),
         fuelType: refFuel,
-        totalCents,
-        pricePerLitreEur,
+        ...(parsedTotal !== null ? { totalCents: parsedTotal } : {}),
+        ...(parsedPrice !== null ? { pricePerLitreEur: parsedPrice } : {}),
+        ...(parsedLitres !== null ? { litres: parsedLitres } : {}),
         odometerKm,
         isFullTank: fullTank,
         sourceOfPrice: 'declared' as const,
@@ -297,6 +330,7 @@ export default function GarageScreen(): React.JSX.Element {
       setFeedback({ kind: 'success', text: t('savedGeneric') });
       setRefTotal('');
       setRefPrice('');
+      setRefLitres('');
       setRefKm('');
       setRefStation('');
       await invalidateGarage();
@@ -451,7 +485,7 @@ export default function GarageScreen(): React.JSX.Element {
             <TextField label={t('brand')} value={brand} onChangeText={setBrand} testID="vehicle-brand" />
             <TextField label={t('model')} value={model} onChangeText={setModel} testID="vehicle-model" />
             <TextField label={t('year')} value={year} onChangeText={setYear} keyboardType="number-pad" testID="vehicle-year" />
-            <TextField label={t('plate')} value={plate} onChangeText={setPlate} autoCapitalize="characters" testID="vehicle-plate" />
+            <TextField label={t('plate')} value={plate} onChangeText={(value) => setPlate(formatPlate(value))} autoCapitalize="characters" placeholder="AA-00-AA" testID="vehicle-plate" />
             <TextField label={t('odometer')} value={vehicleKm} onChangeText={setVehicleKm} keyboardType="number-pad" />
             <TextField label={t('declaredConsumption')} value={declared} onChangeText={setDeclared} keyboardType="decimal-pad" />
             <MutedText>{t('vehicleType')}</MutedText>
@@ -505,6 +539,7 @@ export default function GarageScreen(): React.JSX.Element {
             <TextField label={t('dateField')} value={refDate} onChangeText={setRefDate} placeholder="AAAA-MM-DD" />
             <TextField label={t('totalPaid')} value={refTotal} onChangeText={setRefTotal} keyboardType="decimal-pad" testID="ref-total" />
             <TextField label={t('pricePerLitre')} value={refPrice} onChangeText={setRefPrice} keyboardType="decimal-pad" testID="ref-price" />
+            <TextField label={t('litresField')} value={refLitres} onChangeText={setRefLitres} keyboardType="decimal-pad" testID="ref-litres" />
             <TextField label={t('odometer')} value={refKm} onChangeText={setRefKm} keyboardType="number-pad" testID="ref-km" />
             <TextField label={t('stationOptional')} value={refStation} onChangeText={setRefStation} />
             <MutedText>{t('fuel')}</MutedText>
@@ -522,6 +557,14 @@ export default function GarageScreen(): React.JSX.Element {
             {preview !== null ? (
               <MutedText>
                 {t('litresCalculated')}: {preview} L
+              </MutedText>
+            ) : previewTotalCents !== null ? (
+              <MutedText>
+                {t('derivedTotal')}: {formatEur(previewTotalCents, locale)}
+              </MutedText>
+            ) : previewPrice !== null ? (
+              <MutedText>
+                {t('derivedPrice')}: {previewPrice.toFixed(3)} {t('pricePerLitreShort')}
               </MutedText>
             ) : null}
             <Button

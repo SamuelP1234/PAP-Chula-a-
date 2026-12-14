@@ -8,7 +8,7 @@ import type {
 import { ApiException } from '../../common/api-exception';
 import { PrismaService } from '../../database/prisma.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
-import { litresFrom, round, toRefuelling } from './refuelling.mapper';
+import { resolveAmounts, round, toRefuelling } from './refuelling.mapper';
 
 @Injectable()
 export class RefuellingsService {
@@ -63,12 +63,25 @@ export class RefuellingsService {
       );
     }
 
-    const litres = litresFrom(input.totalCents, input.pricePerLitreEur);
-    if (litres <= 0) {
+    let amounts;
+    try {
+      amounts = resolveAmounts({
+        totalCents: input.totalCents,
+        pricePerLitreEur: input.pricePerLitreEur,
+        litres: input.litres,
+      });
+    } catch (error) {
+      throw new ApiException(
+        'INVALID_AMOUNTS',
+        HttpStatus.BAD_REQUEST,
+        error instanceof Error ? error.message : 'Valores do abastecimento inválidos.',
+      );
+    }
+    if (amounts.litres <= 0 || amounts.totalCents <= 0 || amounts.pricePerLitreEur <= 0) {
       throw new ApiException(
         'INVALID_LITRES',
         HttpStatus.BAD_REQUEST,
-        'O valor e o preço por litro não produzem uma quantidade válida.',
+        'Os valores indicados não produzem um abastecimento válido.',
       );
     }
 
@@ -80,12 +93,24 @@ export class RefuellingsService {
           stationText: input.stationText,
           fuelStationId: input.fuelStationId,
           fuelType: input.fuelType,
-          totalCents: input.totalCents,
-          pricePerLitreEur: String(input.pricePerLitreEur),
-          litres: String(litres),
+          totalCents: amounts.totalCents,
+          pricePerLitreEur: String(amounts.pricePerLitreEur),
+          litres: String(amounts.litres),
           odometerKm: input.odometerKm,
           isFullTank: input.isFullTank,
           sourceOfPrice: input.sourceOfPrice,
+        },
+      });
+      // Despesa de combustível criada automaticamente (1:1, mesma transação).
+      await tx.expense.create({
+        data: {
+          vehicleId,
+          refuellingId: refuelling.id,
+          category: 'fuel',
+          amountCents: amounts.totalCents,
+          occurredAt: input.occurredAt,
+          odometerKm: input.odometerKm,
+          note: input.stationText ? `Abastecimento — ${input.stationText}` : 'Abastecimento (auto)',
         },
       });
       if (input.odometerKm > vehicle.odometerKm) {
@@ -113,12 +138,34 @@ export class RefuellingsService {
       );
     }
 
-    const totalCents = input.totalCents ?? existing.totalCents;
-    const pricePerLitreEur =
-      input.pricePerLitreEur === undefined
-        ? Number(existing.pricePerLitreEur)
-        : input.pricePerLitreEur;
-    const litres = litresFrom(totalCents, pricePerLitreEur);
+    let amounts;
+    try {
+      if (
+        input.litres !== undefined &&
+        input.totalCents === undefined &&
+        input.pricePerLitreEur === undefined
+      ) {
+        const price = Number(existing.pricePerLitreEur);
+        amounts = {
+          totalCents: Math.round(price * input.litres * 100),
+          pricePerLitreEur: price,
+          litres: input.litres,
+        };
+      } else {
+        amounts = resolveAmounts({
+          totalCents: input.totalCents ?? existing.totalCents,
+          pricePerLitreEur: input.pricePerLitreEur ?? Number(existing.pricePerLitreEur),
+          litres: input.litres,
+        });
+      }
+    } catch (error) {
+      throw new ApiException(
+        'INVALID_AMOUNTS',
+        HttpStatus.BAD_REQUEST,
+        error instanceof Error ? error.message : 'Valores da correção inválidos.',
+      );
+    }
+    const { totalCents, pricePerLitreEur, litres } = amounts;
 
     const previous = {
       occurredAt: existing.occurredAt.toISOString(),
@@ -155,6 +202,15 @@ export class RefuellingsService {
           previous,
         },
       });
+      // A despesa automática associada espelha sempre o abastecimento corrigido.
+      await tx.expense.updateMany({
+        where: { refuellingId },
+        data: {
+          amountCents: totalCents,
+          occurredAt: refuelling.occurredAt,
+          odometerKm: refuelling.odometerKm,
+        },
+      });
       if (refuelling.odometerKm > existing.vehicle.odometerKm) {
         await tx.vehicle.update({
           where: { id: existing.vehicleId },
@@ -164,6 +220,30 @@ export class RefuellingsService {
       return refuelling;
     });
     return toRefuelling(updated);
+  }
+
+  /**
+   * Elimina o abastecimento e, na mesma transação, a sua despesa automática
+   * (a FK em cascata é a rede de segurança; aqui é explícito e auditável
+   * pela correção anterior que fica... nota: correções são apagadas com o
+   * registo por cascata da FK — a eliminação é definitiva por pedido do dono).
+   */
+  async remove(userId: string, refuellingId: string): Promise<void> {
+    const existing = await this.prisma.refuelling.findFirst({
+      where: { id: refuellingId, vehicle: { ownerId: userId } },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new ApiException(
+        'REFUELLING_NOT_FOUND',
+        HttpStatus.NOT_FOUND,
+        'Abastecimento não encontrado.',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.expense.deleteMany({ where: { refuellingId } });
+      await tx.refuelling.delete({ where: { id: refuellingId } });
+    });
   }
 
   async listCorrections(userId: string, refuellingId: string) {

@@ -11,6 +11,8 @@ export default tseslint.config(
       '**/.expo/**',
       'apps/mobile/ios/**',
       'apps/mobile/android/**',
+      // Worker vendorizado do MapLibre servido como asset estático (public/).
+      'apps/mobile/public/**',
       'spikes/**',
     ],
   },

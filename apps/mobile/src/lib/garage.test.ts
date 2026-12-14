@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dateInputToIso,
   parseKm,
+  parseLitres,
   parseMoneyToCents,
   parsePricePerLitre,
   previewLitres,
@@ -29,6 +30,14 @@ describe('helpers da garagem (cliente)', () => {
     expect(previewLitres(7200, 1.8)).toBe(40);
     expect(previewLitres(null, 1.8)).toBeNull();
     expect(previewLitres(100, null)).toBeNull();
+  });
+
+  it('aceita litros com vírgula/ponto até 3 casas', () => {
+    expect(parseLitres('40,5')).toBe(40.5);
+    expect(parseLitres('40.125')).toBe(40.125);
+    expect(parseLitres('0')).toBeNull();
+    expect(parseLitres('-3')).toBeNull();
+    expect(parseLitres('1,2345')).toBeNull();
   });
 
   it('valida km e datas', () => {

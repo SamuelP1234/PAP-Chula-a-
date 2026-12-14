@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   Post,
@@ -66,6 +69,15 @@ export class RefuellingsController {
     @Body(new ZodValidationPipe(refuellingCorrectionSchema)) body: RefuellingCorrectionInput,
   ): Promise<Refuelling> {
     return this.refuellings.correct(user.id, id, body);
+  }
+
+  @Delete('refuellings/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<void> {
+    await this.refuellings.remove(user.id, id);
   }
 
   @Get('refuellings/:id/corrections')

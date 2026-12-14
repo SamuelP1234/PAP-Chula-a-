@@ -162,6 +162,8 @@ export interface ConsumptionSummary {
 export interface Expense {
   id: string;
   vehicleId: string;
+  /** Abastecimento que originou esta despesa (null = despesa manual). */
+  refuellingId: string | null;
   category: ExpenseCategory;
   amountCents: number;
   occurredAt: string;

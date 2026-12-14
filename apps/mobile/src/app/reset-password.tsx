@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { passwordSchema } from '@chula/shared-validation';
+import { isCommonPassword, passwordSchema } from '@chula/shared-validation';
 import { spacing } from '@chula/design-tokens';
 import { Screen } from '../components/Screen';
-import { Banner, Button, TextField } from '../components/ui';
-import { apiRequest } from '../lib/api';
+import { Banner, Button, PasswordStrength, TextField } from '../components/ui';
+import { ApiClientError, apiRequest } from '../lib/api';
 import { useI18n } from '../providers/i18n';
 import { useAppTheme } from '../providers/theme';
 
@@ -27,11 +27,11 @@ export default function ResetPasswordScreen(): React.JSX.Element {
       return;
     }
     if (!passwordSchema.safeParse(password).success) {
-      setError(t('validationPassword'));
+      setError(isCommonPassword(password) ? t('passwordTooCommon') : t('validationPassword'));
       return;
     }
     if (password !== confirm) {
-      setError(t('validationPassword'));
+      setError(t('passwordMismatch'));
       return;
     }
     setLoading(true);
@@ -41,8 +41,8 @@ export default function ResetPasswordScreen(): React.JSX.Element {
         body: { token, password },
       });
       setDone(true);
-    } catch {
-      setError(t('verifyError'));
+    } catch (caught) {
+      setError(caught instanceof ApiClientError ? caught.message : t('verifyError'));
     } finally {
       setLoading(false);
     }
@@ -68,6 +68,10 @@ export default function ResetPasswordScreen(): React.JSX.Element {
             autoComplete="new-password"
             textContentType="newPassword"
             hint={t('passwordHint')}
+          />
+          <PasswordStrength
+            password={password}
+            labels={[t('strengthWeak'), t('strengthFair'), t('strengthGood'), t('strengthStrong')]}
           />
           <TextField
             label={`${t('newPassword')} (2×)`}

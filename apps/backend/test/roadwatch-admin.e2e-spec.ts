@@ -365,6 +365,7 @@ describe('API e2e — RoadWatch + Admin + Dashboard (S5)', () => {
 
     const summary = await api().get('/api/v1/dashboard/summary').set(auth(reporter)).expect(200);
     const body = summary.body as DashboardSummary;
+    // expensesCents exclui as de combustível automáticas (contadas em refuellingCents).
     expect(body.expensesCents).toBe(1234);
     expect(body.expensesByCategory).toMatchObject({ tolls: 1234 });
     expect(body.refuellingCents).toBe(expectedRefuellingCents);

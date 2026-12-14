@@ -20,6 +20,14 @@ export function parsePricePerLitre(input: string): number | null {
   return value > 0 && value <= 100 ? value : null;
 }
 
+/** Aceita litros com vírgula/ponto e até 3 casas: "40,5" -> 40.5 ou null. */
+export function parseLitres(input: string): number | null {
+  const normalized = input.trim().replace(/\s/g, '').replace(',', '.');
+  if (!/^\d+(\.\d{1,3})?$/.test(normalized)) return null;
+  const value = Number(normalized);
+  return value > 0 && value <= 10000 ? value : null;
+}
+
 export function parseKm(input: string): number | null {
   const normalized = input.trim().replace(/\s/g, '');
   if (!/^\d+$/.test(normalized)) return null;

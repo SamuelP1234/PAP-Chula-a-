@@ -33,29 +33,32 @@ export interface ThemeColors {
   border: string;
 }
 
-/** Paleta provisória da baseline; contraste AA a validar em UX-008. */
+/**
+ * Paleta neutra moderna (DEC-047, pedido do utilizador em 14/12/2026):
+ * cinzentos slate + azul claro como primário. Contraste AA a validar em UX-008.
+ */
 export const lightColors: ThemeColors = {
-  background: '#F7F8FA',
+  background: '#F8FAFC',
   surface: '#FFFFFF',
-  text: '#14202B',
-  textMuted: '#52606D',
-  primary: '#0B6E4F',
+  text: '#0F172A',
+  textMuted: '#64748B',
+  primary: '#2563EB',
   onPrimary: '#FFFFFF',
-  success: '#1B7F4C',
-  warning: '#A15C00',
-  danger: '#B3261E',
-  border: '#D9DEE5',
+  success: '#15803D',
+  warning: '#B45309',
+  danger: '#DC2626',
+  border: '#E2E8F0',
 };
 
 export const darkColors: ThemeColors = {
-  background: '#0E151B',
-  surface: '#16212A',
-  text: '#F2F5F7',
-  textMuted: '#A9B6C2',
-  primary: '#4CC38A',
-  onPrimary: '#06231A',
-  success: '#4CC38A',
-  warning: '#F2B54B',
-  danger: '#FF8A80',
-  border: '#2A3945',
+  background: '#0B1220',
+  surface: '#111C30',
+  text: '#E2E8F0',
+  textMuted: '#94A3B8',
+  primary: '#60A5FA',
+  onPrimary: '#0B1220',
+  success: '#34D399',
+  warning: '#FBBF24',
+  danger: '#F87171',
+  border: '#1E293B',
 };

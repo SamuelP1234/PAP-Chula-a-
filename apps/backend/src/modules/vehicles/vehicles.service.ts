@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Vehicle as PrismaVehicle } from '@prisma/client';
 import type { Vehicle } from '@chula/shared-types';
-import type { VehicleInput, VehicleUpdateInput } from '@chula/shared-validation';
+import { formatPlate, type VehicleInput, type VehicleUpdateInput } from '@chula/shared-validation';
 import { ApiException } from '../../common/api-exception';
 import { PrismaService } from '../../database/prisma.service';
 import { maskPlate, toVehicle } from './vehicle.mapper';
@@ -37,7 +37,7 @@ export class VehiclesService {
       );
     }
 
-    const plate = input.plate.toUpperCase();
+    const plate = formatPlate(input.plate);
     const created = await this.prisma.$transaction(async (tx) => {
       if (input.isMain) {
         await tx.vehicle.updateMany({ where: { ownerId: userId }, data: { isMain: false } });
@@ -85,7 +85,7 @@ export class VehiclesService {
       );
     }
 
-    const plate = input.plate === undefined ? undefined : input.plate.toUpperCase();
+    const plate = input.plate === undefined ? undefined : formatPlate(input.plate);
     const updated = await this.prisma.$transaction(async (tx) => {
       if (input.isMain === true) {
         await tx.vehicle.updateMany({

@@ -14,11 +14,45 @@ import {
 } from '@chula/shared-types';
 
 /**
- * Política mínima de palavra-passe: 12 caracteres.
- * PROPOSTA registada em docs/IMPLEMENTACAO_INF-001.md; substituir se a escola/orientador
- * fixar política diferente no Volume VIII.
+ * Política de palavra-passe (DEC-046, modernização): mínimo de 8 caracteres,
+ * máximo de 128, sem exigir combinações artificiais de classes. Rejeita
+ * passwords demasiado comuns/previsíveis. Comprimento > composição.
  */
-export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MIN_LENGTH = 8;
+
+const COMMON_PASSWORDS = new Set(
+  [
+    '12345678', '123456789', '1234567890', '87654321', '11111111', '00000000',
+    'password', 'password1', 'password123', 'qwerty', 'qwerty123', 'qwertyui',
+    'abcdefgh', 'abcd1234', 'admin123', 'admin2024', 'letmein', 'welcome', 'welcome123',
+    'iloveyou', 'monkey', 'dragon', 'football', 'baseball', 'sunshine', 'princess',
+    '123123', '123123123', 'abc123', 'abc12345', 'senha', 'senha123', '123senha',
+    'portugal', 'lisboa', 'porto', 'chulaai', 'chula2027',
+  ].map((value) => value.toLowerCase()),
+);
+
+export function isCommonPassword(password: string): boolean {
+  const normalized = password.trim().toLowerCase();
+  if (COMMON_PASSWORDS.has(normalized)) return true;
+  // Sequências simples e repetições do mesmo carácter.
+  if (/^(.)\1+$/.test(normalized)) return true;
+  if ('abcdefghijklmnopqrstuvwxyz0123456789'.includes(normalized) && normalized.length >= 6) return true;
+  return false;
+}
+
+/** 0 fraca · 1 média-baixa · 2 média · 3 forte (para o indicador visual). */
+export function passwordStrength(password: string): 0 | 1 | 2 | 3 {
+  if (password.length < PASSWORD_MIN_LENGTH || isCommonPassword(password)) return 0;
+  let classes = 0;
+  if (/[a-z]/.test(password)) classes += 1;
+  if (/[A-Z]/.test(password)) classes += 1;
+  if (/\d/.test(password)) classes += 1;
+  if (/[^A-Za-z0-9]/.test(password)) classes += 1;
+  let score = 1;
+  if (password.length >= 12) score += 1;
+  if (password.length >= 16 || classes >= 3) score += 1;
+  return Math.min(3, score) as 1 | 2 | 3;
+}
 
 export const emailSchema = z
   .string()
@@ -30,7 +64,10 @@ export const emailSchema = z
 export const passwordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `A palavra-passe deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres`)
-  .max(128, 'A palavra-passe não pode exceder 128 caracteres');
+  .max(128, 'A palavra-passe não pode exceder 128 caracteres')
+  .refine((value) => !isCommonPassword(value), {
+    message: 'Palavra-passe demasiado comum. Escolha uma menos previsível.',
+  });
 
 export const registerSchema = z.object({
   email: emailSchema,
@@ -77,6 +114,31 @@ export const updateProfileSchema = z
   });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
+/**
+ * Matrícula PT no formato XX-XX-XX: remove tudo o que não for letra/número,
+ * converte para maiúsculas e insere hífenes de 2 em 2 (máx. 6 caracteres).
+ * Ex.: "aa00aa " -> "AA-00-AA".
+ */
+export function formatPlate(raw: string): string {
+  const compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const groups: string[] = [];
+  for (let index = 0; index < compact.length; index += 2) {
+    groups.push(compact.slice(index, index + 2));
+  }
+  return groups.join('-');
+}
+
+export function isValidPlate(formatted: string): boolean {
+  return /^[A-Z0-9]{2}-[A-Z0-9]{2}-[A-Z0-9]{2}$/.test(formatted);
+}
+
+export const plateSchema = z
+  .string()
+  .transform((value) => formatPlate(value))
+  .refine((value) => isValidPlate(value), {
+    message: 'Matrícula inválida: use 6 caracteres (ex.: AA-00-AA).',
+  });
+
 export const vehicleSchema = z.object({
   kind: z.enum(['own', 'borrowed']).default('own'),
   type: z.enum(VEHICLE_TYPES),
@@ -86,7 +148,7 @@ export const vehicleSchema = z.object({
   year: z.number().int().min(1900).max(2100),
   fuelType: z.enum(FUEL_TYPES),
   displacementCc: z.number().int().min(1).max(10000).optional(),
-  plate: z.string().trim().min(4).max(20),
+  plate: plateSchema,
   odometerKm: z.number().int().min(0).max(3_000_000).optional(),
   consumptionL100Declared: z.number().positive().max(100).optional(),
   category: z.enum(['daily', 'leisure', 'other']).default('daily'),
@@ -116,17 +178,26 @@ export const dateRangeSchema = z
   });
 export type DateRange = z.infer<typeof dateRangeSchema>;
 
-export const refuellingSchema = z.object({
-  occurredAt: z.coerce.date(),
-  stationText: z.string().trim().max(120).optional(),
-  fuelStationId: z.string().uuid().optional(),
-  fuelType: z.enum(FUEL_TYPES),
-  totalCents: z.number().int().positive().max(10_000_000),
-  pricePerLitreEur: z.number().positive().max(100),
-  odometerKm: z.number().int().min(0).max(3_000_000),
-  isFullTank: z.boolean().default(false),
-  sourceOfPrice: z.enum(['station_live', 'station_cached', 'declared', 'demo']),
-});
+export const refuellingSchema = z
+  .object({
+    occurredAt: z.coerce.date(),
+    stationText: z.string().trim().max(120).optional(),
+    fuelStationId: z.string().uuid().optional(),
+    fuelType: z.enum(FUEL_TYPES),
+    /** Valor total pago em cêntimos (2 de 3 com preço/litros — DEC-046). */
+    totalCents: z.number().int().positive().max(10_000_000).optional(),
+    pricePerLitreEur: z.number().positive().max(100).optional(),
+    litres: z.number().positive().max(10_000).optional(),
+    odometerKm: z.number().int().min(0).max(3_000_000),
+    isFullTank: z.boolean().default(false),
+    sourceOfPrice: z.enum(['station_live', 'station_cached', 'declared', 'demo']),
+  })
+  .refine(
+    (value) =>
+      [value.totalCents, value.pricePerLitreEur, value.litres].filter((entry) => entry !== undefined)
+        .length >= 2,
+    { message: 'Indique pelo menos dois de: valor total, preço por litro, litros.' },
+  );
 export type RefuellingInput = z.infer<typeof refuellingSchema>;
 
 export const refuellingCorrectionSchema = z
@@ -137,6 +208,7 @@ export const refuellingCorrectionSchema = z
     fuelType: z.enum(FUEL_TYPES).optional(),
     totalCents: z.number().int().positive().max(10_000_000).optional(),
     pricePerLitreEur: z.number().positive().max(100).optional(),
+    litres: z.number().positive().max(10_000).optional(),
     odometerKm: z.number().int().min(0).max(3_000_000).optional(),
     isFullTank: z.boolean().optional(),
     sourceOfPrice: z.enum(['station_live', 'station_cached', 'declared', 'demo']).optional(),

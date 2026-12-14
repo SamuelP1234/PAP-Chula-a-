@@ -234,6 +234,22 @@ export default function FuelScreen(): React.JSX.Element {
           }}
         />
         <Button title={t('searchStations')} onPress={apply} loading={stationsQuery.isFetching} />
+        <Button
+          title={t('viewOnMap')}
+          variant="secondary"
+          onPress={() =>
+            router.push({
+              pathname: '/map',
+              params: {
+                q: applied.q,
+                fuel: applied.fuel,
+                lat: applied.lat,
+                lng: applied.lng,
+                radiusKm: applied.radiusKm,
+              },
+            })
+          }
+        />
       </Card>
 
       {stationsQuery.isLoading ? <ActivityIndicator color={colors.primary} /> : null}

@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { registerSchema } from '@chula/shared-validation';
+import { isCommonPassword, registerSchema } from '@chula/shared-validation';
 import { spacing } from '@chula/design-tokens';
 import { Screen } from '../components/Screen';
-import { Banner, Button, TextField } from '../components/ui';
+import { Banner, Button, PasswordStrength, TextField } from '../components/ui';
 import { ApiClientError } from '../lib/api';
 import { useAuth } from '../providers/auth';
 import { useI18n } from '../providers/i18n';
@@ -28,7 +28,9 @@ export default function RegisterScreen(): React.JSX.Element {
     if (!parsed.success) {
       setError(
         parsed.error.issues[0]?.path[0] === 'password'
-          ? t('validationPassword')
+          ? isCommonPassword(password)
+            ? t('passwordTooCommon')
+            : t('validationPassword')
           : parsed.error.issues[0]?.path[0] === 'displayName'
             ? t('validationName')
             : t('validationEmail'),
@@ -36,7 +38,7 @@ export default function RegisterScreen(): React.JSX.Element {
       return;
     }
     if (password !== confirm) {
-      setError(t('validationPassword'));
+      setError(t('passwordMismatch'));
       return;
     }
 
@@ -102,6 +104,10 @@ export default function RegisterScreen(): React.JSX.Element {
         textContentType="newPassword"
         hint={t('passwordHint')}
         testID="register-password"
+      />
+      <PasswordStrength
+        password={password}
+        labels={[t('strengthWeak'), t('strengthFair'), t('strengthGood'), t('strengthStrong')]}
       />
       <TextField
         label={`${t('password')} (2×)`}

@@ -18,14 +18,21 @@ export default function LoginScreen(): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const submit = async (): Promise<void> => {
     setError(null);
     setFieldError(null);
+    setPasswordError(null);
     const parsed = loginSchema.safeParse({ email, password });
     if (!parsed.success) {
-      setFieldError(t('validationEmail'));
+      const firstIssue = parsed.error.issues[0];
+      if (firstIssue?.path[0] === 'password') {
+        setPasswordError(t('validationPassword'));
+      } else {
+        setFieldError(t('validationEmail'));
+      }
       return;
     }
     setLoading(true);
@@ -71,6 +78,7 @@ export default function LoginScreen(): React.JSX.Element {
         autoComplete="current-password"
         textContentType="password"
         testID="login-password"
+        error={passwordError ?? undefined}
       />
 
       <Button title={t('signIn')} onPress={() => void submit()} loading={loading} />

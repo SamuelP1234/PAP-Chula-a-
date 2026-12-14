@@ -27,14 +27,22 @@ export class DashboardService {
     });
     const vehicleIds = vehicles.map((vehicle) => vehicle.id);
 
+    // Despesas de combustível criadas automaticamente a partir de
+    // abastecimentos são contadas em refuellingCents — excluí-las aqui
+    // evita dupla contagem quando o cliente soma os dois campos (DEC-046).
+    const manualExpenseWhere = {
+      vehicleId: { in: vehicleIds },
+      refuellingId: null,
+      occurredAt: { gte: from, lt: to },
+    };
     const [expenseGroups, expenseSum, refuellingSum] = await Promise.all([
       this.prisma.expense.groupBy({
         by: ['category'],
-        where: { vehicleId: { in: vehicleIds }, occurredAt: { gte: from, lt: to } },
+        where: manualExpenseWhere,
         _sum: { amountCents: true },
       }),
       this.prisma.expense.aggregate({
-        where: { vehicleId: { in: vehicleIds }, occurredAt: { gte: from, lt: to } },
+        where: manualExpenseWhere,
         _sum: { amountCents: true },
       }),
       this.prisma.refuelling.aggregate({
