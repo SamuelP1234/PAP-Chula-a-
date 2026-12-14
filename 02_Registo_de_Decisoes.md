@@ -240,6 +240,11 @@ Data = data de registo nesta análise (11/12/2026); fontes PM/MS sem data própr
 - **Decisão de implementação (11/12/2026):** notificações passam a despachar e-mail (SMTP, best-effort) e push Expo HTTP best-effort respeitando preferências (tokens `DeviceNotRegistered` desativados); jobs em-processo com `unref` fora de teste (sync DGEG a cada `FUEL_SYNC_INTERVAL_MINUTES`, varredura RoadWatch 5 min) — em produção partilhada preferir cron externo de 1 instância. Fotos de perfil/veículo por upload validado por magic bytes (JPEG/PNG/WebP, máx. 5 MB), servidas só ao dono. Adaptador OpenRouteService completo (routing por troço + geocoding) com chave só no servidor: **sem chave devolve 503 explicado** e viagens mantêm distâncias declaradas, sem inventar tempos. GPS web via `navigator.geolocation` e direções para mapas externos nos postos. Backup/restore local por script + runbook em `08_OPERACAO_E_RUNBOOK.md`; repositório Git inicializado localmente (segredos/uploads/backups ignorados).
 - **Estado:** CONFIRMADO como implementação S7 (validado: 40 e2e + unitários + lint/builds verdes; backup real executado). **Afeta:** RF-NOT-002, RF-FUEL-002, RF-GAR (foto), RF-RID-002, INF-010/ADM-007.
 
+### DEC-044 — Staging/demo por Docker: imagens backend/admin e compose isolado
+
+- **Decisão de implementação (14/12/2026):** imagens multi-stage a partir da raiz do monorepo (instala workspace, constrói pacotes partilhados + app; runtime executa `prisma migrate deploy` e a API; admin servido por nginx com proxy `/api/` para o backend, sem CORS). `infra/docker-compose.prod.yml` levanta BD PostGIS isolada (volume próprio, sem porta do host), Mailpit, backend em **:3001** e admin em **:8080**; segredo JWT obrigatório por variável de ambiente. Smoke-test real executado: migrações aplicadas a BD vazia, `/api/v1/health` ok direto e via proxy nginx, seed DEMO + login `demo@chula.local` funcionais dentro da imagem.
+- **Estado:** CONFIRMADO como implementação INF-008 (preparação); hosting público e custos continuam decisão PEND-03 do utilizador/escola. **Afeta:** INF-008, demo de 15/02/2027.
+
 ---
 
 ## Propostas registadas (não aprovadas)

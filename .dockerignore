@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+.git
+.github
+backups
+uploads
+apps/backend/uploads
+**/.env
+**/.env.*
+!**/.env.example
+spikes/**/node_modules
+spikes/**/ios
+spikes/**/Pods
+*.log
+.DS_Store

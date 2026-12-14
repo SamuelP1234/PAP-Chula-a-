@@ -1,0 +1,68 @@
+# Staging/demo por Docker (INF-008): BD isolada da de dev, backend :3001, admin :8080.
+# Uso:
+#   JWT_ACCESS_SECRET='<segredo>=32' docker compose -f infra/docker-compose.prod.yml up -d --build
+#   docker compose -f infra/docker-compose.prod.yml down        (mantém volume)
+#   docker compose -f infra/docker-compose.prod.yml down -v     (apaga BD de staging)
+name: chula-prod
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chula
+      POSTGRES_PASSWORD: chula
+      POSTGRES_DB: chula
+    volumes:
+      - chula-prod-pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chula -d chula"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    restart: unless-stopped
+    ports:
+      - "8026:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+  backend:
+    build:
+      context: ..
+      dockerfile: apps/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgresql://chula:chula@db:5432/chula?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Define JWT_ACCESS_SECRET (>=32 caracteres)}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      APP_PUBLIC_URL: http://localhost:8080
+      CORS_ORIGINS: http://localhost:8080
+      FUEL_SYNC_INTERVAL_MINUTES: "60"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3001:3000"
+
+  admin:
+    build:
+      context: ..
+      dockerfile: apps/admin/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  chula-prod-pgdata:
