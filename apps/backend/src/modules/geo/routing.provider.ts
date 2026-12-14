@@ -36,7 +36,11 @@ export class RoutingUnavailableError extends ApiException {
 type FetchFn = typeof fetch;
 
 /**
- * OpenRouteService (DEC-032): chave só no servidor. Sem chave lança
+ * OpenRouteService (DEC-032/045): chave só no servidor. A base atual é
+ * https://api.heigit.org/openrouteservice (api.openrouteservice.org foi
+ * desligado pela HeiGIT a 25/11/2026; directions confirmado ao vivo).
+ * O caminho de geocoding por texto devolve 404 nesse host à data da
+ * verificação — geocode() traduz isso em 502 explicado. Sem chave lança
  * RoutingUnavailableError — a API de viagens expõe 503 explicado em vez de
  * inventar distâncias/tempos. Quotas confirmam-se no registo da conta.
  */
@@ -105,7 +109,7 @@ export class OrsRoutingProvider implements RoutingProvider {
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const apiKey = this.config.get<string>('ORS_API_KEY');
     if (!apiKey) throw new RoutingUnavailableError();
-    const base = this.config.get<string>('ORS_BASE_URL', 'https://api.openrouteservice.org').replace(/\/$/, '');
+    const base = this.config.get<string>('ORS_BASE_URL', 'https://api.heigit.org/openrouteservice').replace(/\/$/, '');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10_000);
     try {

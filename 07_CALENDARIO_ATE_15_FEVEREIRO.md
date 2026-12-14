@@ -3,6 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Marco | **15 de fevereiro de 2027** — primeira apresentação da PAP **[data indicada pelo utilizador em 11/12/2026]** |
+| Relatório final | **Data não definida** (DEC-045, 14/12/2026) — não inventar; marcar quando a escola/orientador indicar |
 | Janela | 11/12/2026 → 15/02/2027 (≈9 semanas) |
 | Estratégia | Núcleo demonstrável primeiro; RoadWatch/social só entram se o núcleo estiver estável (DEC-017/021) |
 

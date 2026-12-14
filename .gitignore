@@ -35,3 +35,6 @@ infra/volumes/
 backups/
 uploads/
 apps/backend/uploads/
+
+# Arquivo de correspondencia (emails pessoais)
+arquivo-dgeg/

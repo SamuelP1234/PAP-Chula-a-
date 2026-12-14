@@ -5,6 +5,7 @@
 **Escola:** Escola Profissional de Vila do Conde
 **Ano letivo:** 2026/2027
 **Orientador:** Por indicar [PENDENTE]
+**Data do relatório final:** não definida [decisão do utilizador em 14/12/2026 — DEC-045; a 1.ª apresentação mantém-se a 15/02/2027, DEC-034]
 **Idioma da documentação:** Português de Portugal, Acordo Ortográfico de 1990
 
 > **Âmbito deste trabalho:** documentação técnica e funcional (Etapas A–D) e, desde 11/12/2026, implementação incremental do MVP (monorepo pnpm em `apps/`, `packages/`, `infra/`). Código e resultados de testes só são declarados com execução real registada.

@@ -285,8 +285,16 @@ export const rideCreateSchema = z
     (ride) =>
       ride.stops
         .slice(1)
-        .every((stop) => stop.distanceFromPrevKm !== undefined && stop.distanceFromPrevKm > 0),
-    { message: 'Cada troço desde a segunda paragem precisa de distância declarada', path: ['stops'] },
+        .every(
+          (stop) =>
+            stop.distanceSource === 'routing' ||
+            (stop.distanceFromPrevKm !== undefined && stop.distanceFromPrevKm > 0),
+        ),
+    {
+      message:
+        'Cada troço precisa de distância declarada (>0) ou distanceSource=routing com coordenadas',
+      path: ['stops'],
+    },
   );
 export type RideCreateInput = z.infer<typeof rideCreateSchema>;
 

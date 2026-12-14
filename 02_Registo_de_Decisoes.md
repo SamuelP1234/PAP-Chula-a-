@@ -245,6 +245,13 @@ Data = data de registo nesta análise (11/12/2026); fontes PM/MS sem data própr
 - **Decisão de implementação (14/12/2026):** imagens multi-stage a partir da raiz do monorepo (instala workspace, constrói pacotes partilhados + app; runtime executa `prisma migrate deploy` e a API; admin servido por nginx com proxy `/api/` para o backend, sem CORS). `infra/docker-compose.prod.yml` levanta BD PostGIS isolada (volume próprio, sem porta do host), Mailpit, backend em **:3001** e admin em **:8080**; segredo JWT obrigatório por variável de ambiente. Smoke-test real executado: migrações aplicadas a BD vazia, `/api/v1/health` ok direto e via proxy nginx, seed DEMO + login `demo@chula.local` funcionais dentro da imagem.
 - **Estado:** CONFIRMADO como implementação INF-008 (preparação); hosting público e custos continuam decisão PEND-03 do utilizador/escola. **Afeta:** INF-008, demo de 15/02/2027.
 
+### DEC-045 — ORS ligado na nova base HeiGIT; data do relatório final não definida
+
+- **Decisão/implementação (14/12/2026):** chave OpenRouteService fornecida pelo utilizador e gravada só em `apps/backend/.env` (gitignored, nunca versionada). A HeiGIT desligou `api.openrouteservice.org` (410 desde 25/11/2026): a base por omissão passou para `https://api.heigit.org/openrouteservice`. **Directions validado ao vivo:** viagem Porto→Lisboa criada via API com `distanceSource=routing` = **313,38 km** calculados pelo fornecedor. O geocoding por texto devolve 404 nesse host à data da verificação (várias variantes provadas), por isso `/geo/search` responde 502 explicado e o fluxo principal usa rótulos manuais/coordenadas — nada é inventado.
+- **Data do relatório final: NÃO DEFINIDA**, por decisão expressa do utilizador (14/12/2026). Não confundir com a primeira apresentação de 15/02/2027 (DEC-034), que se mantém.
+- **Segurança:** a chave foi partilhada em chat em 14/12/2026; recomenda-se gerar uma chave nova no dashboard ORS e substituí-la no `.env` local (sem a partilhar). A chave atual funciona, mas deve ser tratada como exposta.
+- **Estado:** CONFIRMADO como implementação (directions) + decisão do utilizador (data). **Afeta:** RF-RID-002, RF-FUEL (geocoding), PEND-01.
+
 ---
 
 ## Propostas registadas (não aprovadas)

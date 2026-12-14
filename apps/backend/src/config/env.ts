@@ -23,7 +23,7 @@ const envSchema = z.object({
   FUEL_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(1440).default(60),
   /** OpenRouteService (DEC-032): só servidor; sem chave, routing fica indisponível explicado. */
   ORS_API_KEY: z.string().optional(),
-  ORS_BASE_URL: z.string().url().default('https://api.openrouteservice.org'),
+  ORS_BASE_URL: z.string().url().default('https://api.heigit.org/openrouteservice'),
   UPLOADS_DIR: z.string().default('uploads'),
   /** Páginas máximas por combustível numa sincronização (FUEL-002; 0 = todas). */
   FUEL_SYNC_MAX_PAGES: z.coerce.number().int().min(0).max(200).default(3),

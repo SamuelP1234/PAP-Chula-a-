@@ -48,6 +48,7 @@ services:
       APP_PUBLIC_URL: http://localhost:8080
       CORS_ORIGINS: http://localhost:8080
       FUEL_SYNC_INTERVAL_MINUTES: "60"
+      ORS_API_KEY: ${ORS_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
