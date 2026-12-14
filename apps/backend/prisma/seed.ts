@@ -3,13 +3,18 @@ import argon2 from 'argon2';
 
 /**
  * Seed INF-009: cria apenas dados DEMO claramente identificáveis.
- * Credenciais: demo@chula.local / DemoChula2027!
+ * Credenciais DEMO: demo@chula.local / DemoChula2027!
+ * Conta ADMIN de teste (pedido do utilizador em 14/12/2026):
+ * admin1@teste.pt / admin123 — palavra-passe fraca, APENAS para demo local;
+ * remover ou rodar antes de qualquer ambiente acessível publicamente.
  * Nunca usar em produção/staging real.
  */
 const prisma = new PrismaClient();
 
 const DEMO_EMAIL = 'demo@chula.local';
 const DEMO_PASSWORD = 'DemoChula2027!';
+const ADMIN_EMAIL = 'admin1@teste.pt';
+const ADMIN_PASSWORD = 'admin123';
 
 async function main(): Promise<void> {
   const passwordHash = await argon2.hash(DEMO_PASSWORD, {
@@ -34,6 +39,37 @@ async function main(): Promise<void> {
       profile: {
         create: {
           displayName: 'Utilizador DEMO',
+          locale: 'pt-PT',
+          theme: 'system',
+          timezone: 'Europe/Lisbon',
+        },
+      },
+    },
+  });
+
+  const adminPasswordHash = await argon2.hash(ADMIN_PASSWORD, {
+    type: argon2.argon2id,
+    memoryCost: 19_456,
+    timeCost: 2,
+    parallelism: 1,
+  });
+  await prisma.user.upsert({
+    where: { email: ADMIN_EMAIL },
+    update: {
+      passwordHash: adminPasswordHash,
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      emailVerifiedAt: new Date(),
+    },
+    create: {
+      email: ADMIN_EMAIL,
+      passwordHash: adminPasswordHash,
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      emailVerifiedAt: new Date(),
+      profile: {
+        create: {
+          displayName: 'Administrador',
           locale: 'pt-PT',
           theme: 'system',
           timezone: 'Europe/Lisbon',
