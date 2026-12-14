@@ -53,7 +53,7 @@ Alternativa Prisma em BD descartável: `pnpm --filter @chula/backend exec prisma
 2. `pnpm db:deploy && pnpm db:seed`; correr `pnpm fuel:sync` para ter preços reais do dia.
 3. Se a demo for em telemóvel físico: API acessível na rede local (IP da máquina, não `localhost`) — ajustar `EXPO_PUBLIC_API_URL` no arranque Expo.
 4. Alternativa segura: demo em browser (export web Expo + admin) e vídeo de contingência gravado.
-5. Contas demo: `demo@chula.local / DemoChula2027!`; criar contas novas pelos fluxos normais para mostrar registo→verificação (Mailpit).
+5. Contas de teste (seed): utilizador demo `user1@teste.pt / user123` e admin `admin1@teste.pt / admin123` (papel ADMIN no painel) — palavras-passe fracas só para demo local; remover/rodar antes de qualquer acesso público. Criar contas novas pelos fluxos normais para mostrar registo→verificação (Mailpit).
 6. Não mostrar: `.env`, segredos, nem a pasta de uploads.
 
 ## 6. Problemas frequentes

@@ -3,7 +3,7 @@ import argon2 from 'argon2';
 
 /**
  * Seed INF-009: cria apenas dados DEMO claramente identificáveis.
- * Credenciais DEMO: demo@chula.local / DemoChula2027!
+ * Credenciais DEMO (utilizador comum): user1@teste.pt / user123
  * Conta ADMIN de teste (pedido do utilizador em 14/12/2026):
  * admin1@teste.pt / admin123 — palavra-passe fraca, APENAS para demo local;
  * remover ou rodar antes de qualquer ambiente acessível publicamente.
@@ -11,8 +11,8 @@ import argon2 from 'argon2';
  */
 const prisma = new PrismaClient();
 
-const DEMO_EMAIL = 'demo@chula.local';
-const DEMO_PASSWORD = 'DemoChula2027!';
+const DEMO_EMAIL = 'user1@teste.pt';
+const DEMO_PASSWORD = 'user123'; // teste apenas; fraca de proposito para demo local
 const ADMIN_EMAIL = 'admin1@teste.pt';
 const ADMIN_PASSWORD = 'admin123';
 
@@ -80,7 +80,8 @@ async function main(): Promise<void> {
 
   await prisma.vehicle.upsert({
     where: { id: '00000000-0000-4000-8000-000000000001' },
-    update: {},
+    // Segue a conta DEMO atual se o email de demonstracao mudar.
+    update: { ownerId: user.id },
     create: {
       id: '00000000-0000-4000-8000-000000000001',
       ownerId: user.id,
